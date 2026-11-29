@@ -1,4 +1,5 @@
 import ipaddress
+import logging
 import re
 
 from meshapi.types.uisp_api.devices import Device as UISPDevice
@@ -26,7 +27,13 @@ def management_ip(device: UISPDevice) -> str | None:
             value = value[1:-1]
         try:
             address = ipaddress.ip_address(value)
-        except ValueError:
+        except ValueError as error:
+            logging.warning(
+                "Ignoring invalid UISP IP candidate %r for device %s: %s",
+                candidate,
+                device["identification"].get("id"),
+                error,
+            )
             continue
         if isinstance(address, ipaddress.IPv6Address):
             if address.scope_id:
@@ -51,14 +58,14 @@ def management_ip(device: UISPDevice) -> str | None:
 
 
 def backup_platform(identification: DeviceIdentification) -> str | None:
-    """Apply the device-family rules used by the UISP-to-Oxidized inventory."""
+    """Apply device-family rules to translate UISP inventory for Oxidized."""
     fields = {
         key: str(identification.get(key) or "").lower()
         for key in ("vendor", "vendorName", "platformName", "model", "modelName", "type", "name")
     }
     platform = fields["platformName"]
     hardware = " ".join(fields[k] for k in ("model", "modelName", "type")).strip()
-    vendor = " ".join(fields[k] for k in ("vendor", "vendorName")).strip().strip()
+    vendor = " ".join(fields[k] for k in ("vendor", "vendorName")).strip()
     identity = f"{platform} {vendor} {hardware}"
     name = fields["name"]
 
@@ -94,7 +101,7 @@ def backup_platform(identification: DeviceIdentification) -> str | None:
     if (
         "airos10" in identity
         or "airos 10" in identity
-        or (hardware.strip().startswith("wave") and ("ubiquiti" in vendor or "wave" in platform or not vendor))
+        or (hardware.startswith("wave") and ("ubiquiti" in vendor or "wave" in platform or not vendor))
     ):
         return "airos10"
 
@@ -170,29 +177,18 @@ def backup_platform(identification: DeviceIdentification) -> str | None:
     ):
         return "routeros"
 
-    if any(part in identity for part in ("edgeos", "edgerouter", "edgepoint r")):
-        return "edgeos"
-    if any(part in identity for part in ("edgeswitch", "edge switch", "es-24", "es-48")):
-        return "edgeswitch"
-    if any(part in identity for part in ("airfiber", "af-5", "af-24", "af60")):
-        return "airfiber"
-    if any(part in identity for part in ("unifi", "uap-")):
-        return "unifiap"
-    if any(
-        part in identity
-        for part in (
+    for model, aliases in (
+        ("edgeos", ("edgeos", "edgerouter", "edgepoint r")),
+        ("edgeswitch", ("edgeswitch", "edge switch", "es-24", "es-48")),
+        ("airfiber", ("airfiber", "af-5", "af-24", "af60")),
+        ("unifiap", ("unifi", "uap-")),
+        (
             "airos",
-            "airmax",
-            "nanostation",
-            "nanobeam",
-            "powerbeam",
-            "litebeam",
-            "liteap",
-            "rocket",
-            "locom5",
-        )
+            ("airos", "airmax", "nanostation", "nanobeam", "powerbeam", "litebeam", "liteap", "rocket", "locom5"),
+        ),
     ):
-        return "airos"
+        if any(alias in identity for alias in aliases):
+            return model
 
     # Wave MLO/Gen2, APC AP7752 ATS, Grandstream GWN, MoCA, Linux/VPP,
     # and unknown hardware need device-specific verification or overrides.

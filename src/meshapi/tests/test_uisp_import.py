@@ -646,7 +646,7 @@ class TestUISPImportUpdateObjects(TransactionTestCase):
             change_messages,
             [
                 'Changed name from "nycmesh-1234-dev1" to "nycmesh-5678-dev1"',
-                "Changed network number from 1234 to 5678",
+                f'Changed node from "{self.node1}" to "{self.node2}"',
                 "Marked as Inactive due to it being offline in UISP for more than 30 days",
             ],
         )

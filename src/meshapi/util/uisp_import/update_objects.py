@@ -27,21 +27,17 @@ def update_device_from_uisp_data(
     change_messages = []
 
     # UISP can return incomplete metadata for offline or unrecognized devices.
-    for field, value in (("ip_address", ip_address), ("type", backup_platform), ("model", model)):
+    for field, value in (
+        ("name", uisp_name),
+        ("node", uisp_node),
+        ("ip_address", ip_address),
+        ("type", backup_platform),
+        ("model", model),
+    ):
         old_value = getattr(existing_device, field)
         if value is not None and value != old_value:
             change_messages.append(f'Changed {field} from "{old_value}" to "{value}"')
             setattr(existing_device, field, value)
-
-    if existing_device.name != uisp_name:
-        change_messages.append(f'Changed name from "{existing_device.name}" to "{uisp_name}"')
-        existing_device.name = uisp_name
-
-    if existing_device.node != uisp_node:
-        change_messages.append(
-            f"Changed network number from {existing_device.node.network_number} to {uisp_node.network_number}"
-        )
-        existing_device.node = uisp_node
 
     fire_device_deactivated_hook = False
     if existing_device.status != uisp_status:

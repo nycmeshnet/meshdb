@@ -1,5 +1,4 @@
-# Model IDs returned by oxidized_model() in the UISP-to-Oxidized inventory script.
-# This list and its labels are frozen for migration 0015. Use a new snapshot for future changes.
+# Add new Oxidized device types here.
 DEVICE_TYPES = (
     "airfiber",
     "airos",
