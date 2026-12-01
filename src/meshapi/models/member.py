@@ -76,7 +76,7 @@ class Member(models.Model):
         choices=contact_preference_choices,
         blank=True,
         null=True,
-        help_text="The member's preferred contact method, likely indicated when they submitted the join form"
+        help_text="The member's preferred contact method, likely indicated when they submitted the join form",
     )
 
     def __str__(self) -> str:

@@ -236,6 +236,7 @@ class TestViewsGetAdmin(TestCaseWithFullData):
                 "slack_handle": "@jsmith",
                 "stripe_email_address": "foo@bar.com",
                 "payment_preference": None,
+                "contact_preference": None,
             },
         )
 

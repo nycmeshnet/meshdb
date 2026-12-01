@@ -87,7 +87,8 @@ class TestSlackNotification(TestCase):
             '    "additional_phone_numbers": [],\n'
             '    "slack_handle": null,\n'
             '    "notes": "Dropped name change: Stacy Marriedname (install request #98232)",\n'
-            '    "payment_preference": null\n'
+            '    "payment_preference": null,\n'
+            '    "contact_preference": null\n'
             "  }\n"
             "]\n"
             "```",
@@ -219,7 +220,8 @@ class TestSlackNotification(TestCase):
             '    "additional_phone_numbers": [],\n'
             '    "slack_handle": null,\n'
             '    "notes": null,\n'
-            '    "payment_preference": null\n'
+            '    "payment_preference": null,\n'
+            '    "contact_preference": null\n'
             "  },\n"
             "  {\n"
             f'    "id": "{member2.id}",\n'
@@ -238,7 +240,8 @@ class TestSlackNotification(TestCase):
             '    "additional_phone_numbers": [],\n'
             '    "slack_handle": null,\n'
             '    "notes": null,\n'
-            '    "payment_preference": null\n'
+            '    "payment_preference": null,\n'
+            '    "contact_preference": null\n'
             "  }\n"
             "]\n"
             "```",
