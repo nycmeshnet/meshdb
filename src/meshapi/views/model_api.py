@@ -62,7 +62,7 @@ def api_root(request: Request, format: Any = None) -> Response:
     post=extend_schema(tags=["Buildings"]),
 )
 class BuildingList(generics.ListCreateAPIView):
-    queryset = Building.objects.all()
+    queryset = Building.objects.select_related("primary_node").prefetch_related("nodes", "installs")
     serializer_class = BuildingSerializer
 
 
@@ -132,7 +132,7 @@ class InstallDetailByInstallNumber(InstallDetail):
     post=extend_schema(tags=["Nodes"]),
 )
 class NodeList(generics.ListCreateAPIView):
-    queryset = Node.objects.all()
+    queryset = Node.objects.prefetch_related("buildings", "devices", "installs")
     serializer_class = NodeSerializer
 
 
@@ -162,7 +162,7 @@ class NodeDetailByNetworkNumber(NodeDetail):
     post=extend_schema(tags=["Links"]),
 )
 class LinkList(generics.ListCreateAPIView):
-    queryset = Link.objects.all()
+    queryset = Link.objects.select_related("from_device", "to_device")
     serializer_class = LinkSerializer
 
 
@@ -202,7 +202,7 @@ class LOSDetail(generics.RetrieveUpdateDestroyAPIView):
     post=extend_schema(tags=["Devices"]),
 )
 class DeviceList(generics.ListCreateAPIView):
-    queryset = Device.objects.all().prefetch_related("node")
+    queryset = Device.objects.select_related("node").prefetch_related("links_from", "links_to")
     serializer_class = DeviceSerializer
 
 
@@ -222,7 +222,7 @@ class DeviceDetail(generics.RetrieveUpdateDestroyAPIView):
     post=extend_schema(tags=["Sectors"]),
 )
 class SectorList(generics.ListCreateAPIView):
-    queryset = Sector.objects.all()
+    queryset = Sector.objects.select_related("node").prefetch_related("links_from", "links_to")
     serializer_class = SectorSerializer
 
 
