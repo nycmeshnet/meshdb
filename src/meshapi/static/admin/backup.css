@@ -1,0 +1,78 @@
+.backup-compare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 20px 0;
+}
+
+.backup-compare .button {
+    padding: 7px 12px;
+}
+
+.backup-history {
+    width: 100%;
+}
+
+.backup-code {
+    overflow: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    font: 13px/22px var(--font-family-monospace);
+    tab-size: 4;
+}
+
+.backup-code > span {
+    display: block;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
+    min-height: 22px;
+    padding: 0 12px;
+}
+
+.backup-code [data-line]::before {
+    content: attr(data-line);
+    display: inline-block;
+    min-width: 4ch;
+    padding-right: 12px;
+    margin-right: 12px;
+    border-right: 1px solid var(--hairline-color);
+    color: var(--body-quiet-color);
+    text-align: right;
+    user-select: none;
+}
+
+.backup-code .header {
+    background: var(--darkened-bg);
+    font-weight: bold;
+}
+
+.backup-code .hunk {
+    background: rgba(60, 145, 230, 0.15);
+}
+
+.backup-code .added {
+    background: rgba(46, 180, 87, 0.18);
+}
+
+.backup-code .removed {
+    background: rgba(240, 70, 70, 0.16);
+}
+
+.backup-details {
+    display: grid;
+    grid-template-columns: minmax(9em, 190px) 1fr;
+    margin: 0;
+}
+
+.backup-details > * {
+    margin: 0;
+    padding: 10px;
+    border-bottom: 1px solid var(--hairline-color);
+    overflow-wrap: anywhere;
+}
+
+.backup-details img {
+    vertical-align: middle;
+}
