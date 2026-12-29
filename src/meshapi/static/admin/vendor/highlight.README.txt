@@ -1,0 +1,17 @@
+Highlight.js 11.13.0 (BSD-3-Clause)
+https://github.com/highlightjs/highlight.js
+
+To rebuild in a temporary directory, run these commands and copy highlight.min.js
+and highlight.LICENSE.txt into this directory.
+
+npm install --ignore-scripts --no-audit --no-fund highlight.js@11.13.0 esbuild@0.25.12
+cat > highlight.js <<'JS'
+import hljs from "highlight.js/lib/core";
+import routeros from "highlight.js/lib/languages/routeros";
+import properties from "highlight.js/lib/languages/properties";
+hljs.registerLanguage("routeros", routeros);
+hljs.registerLanguage("properties", properties);
+window.hljs = hljs;
+JS
+node_modules/.bin/esbuild highlight.js --bundle --minify --outfile=highlight.min.js --banner:js='/*! Highlight.js 11.13.0 (core, routeros, properties) | BSD-3-Clause | see highlight.LICENSE.txt */'
+cp node_modules/highlight.js/LICENSE highlight.LICENSE.txt

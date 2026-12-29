@@ -379,6 +379,27 @@ source:
       model: type
 ```
 
+### Oxidized backups in the admin
+
+Set `OXIDIZED_BASE_URL=https://oxidized.mesh.nycmesh.net/` and supply the Keycloak
+`meshdb` client secret through `OXIDIZED_CLIENT_SECRET`. Both settings are required.
+The GitHub Actions deploy workflow reads the URL from an environment variable and the credential
+from an environment secret. For manual Helm deployments use `--set-string oxidized.baseUrl=...`
+and `--set-file oxidized.clientSecret="$secret_file"`. Keep secrets out of values files and logs.
+
+Apply the database migrations and run both Celery Beat and a worker with the same settings as the web app.
+Beat schedules inventory refreshes every two minutes. Statistics are collected after publishing the inventory.
+A failed inventory request keeps the previous snapshot. The admin flags failed refreshes and snapshots
+older than four minutes. Missing change dates are checked against version history in batches of up to
+48 devices per minute. After a new success with an unknown change date, history checks are limited to
+one per device per hour.
+
+Devices, Access Points and Sectors show backup data only for unique management IP matches.
+Review the existing view and change permissions for each model before enabling access. Viewers can
+read stored configurations, history and diffs. Editors can also prioritize the next backup once per
+minute. MeshDB stores metadata only and verifies the remote identity before retrieving configurations
+or requesting a backup. The next inventory refresh reports the outcome.
+
 ### Admin Map
 
 In `.env.sample`, the admin map frontend assets are configured to pull

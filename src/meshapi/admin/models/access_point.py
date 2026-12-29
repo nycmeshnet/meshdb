@@ -11,6 +11,7 @@ from meshapi.models import AccessPoint
 from meshapi.widgets import AutoPopulateLocationWidget, DeviceIPAddressWidget, ExternalHyperlinkWidget
 
 from ..ranked_search import RankedSearchMixin
+from .backup import BACKUP_LIST_FILTERS, DeviceBackupAdminMixin
 from .device import UISP_URL, DeviceAdmin, DeviceAdminForm, DeviceLinkInline
 
 
@@ -33,7 +34,9 @@ class AccessPointAdminForm(DeviceAdminForm):
 
 
 @admin.register(AccessPoint)
-class AccessPointAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin):
+class AccessPointAdmin(
+    DeviceBackupAdminMixin, RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin
+):
     form = AccessPointAdminForm
     search_fields = ["name__icontains", "@notes"]
     search_vector = SearchVector("name", weight="A") + SearchVector("notes", weight="D")
@@ -45,6 +48,7 @@ class AccessPointAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, 
     list_filter = [
         "status",
         "install_date",
+        *BACKUP_LIST_FILTERS,
     ]
     inlines = [DeviceLinkInline]
     fieldsets = DeviceAdmin.fieldsets + [
