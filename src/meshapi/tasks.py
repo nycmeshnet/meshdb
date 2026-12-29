@@ -6,8 +6,11 @@ from datadog import statsd
 from django.core import management
 from flags.state import disable_flag, enable_flag
 
+from meshapi.models.devices.backup import REFRESH_INTERVAL
 from meshapi.util.admin_notifications import notify_admins
 from meshapi.util.django_flag_decorator import skip_if_flag_disabled
+from meshapi.util.oxidized_backups import enabled as backups_enabled
+from meshapi.util.oxidized_backups import refresh_metadata
 from meshapi.util.panoramas import sync_github_panoramas
 from meshapi.util.uisp_import.fetch_uisp import get_uisp_devices, get_uisp_links
 from meshapi.util.uisp_import.sync_handlers import (
@@ -17,6 +20,11 @@ from meshapi.util.uisp_import.sync_handlers import (
 )
 from meshdb.celery import app as celery_app
 from meshdb.settings import MESHDB_ENVIRONMENT
+
+
+@celery_app.task(ignore_result=True, time_limit=110)
+def refresh_oxidized_inventory() -> None:
+    refresh_metadata()
 
 
 @celery_app.task
@@ -135,3 +143,14 @@ if MESHDB_ENVIRONMENT == "dev3":
         "task": "meshapi.tasks.run_database_backup",
         "schedule": crontab(minute="45", hour="0"),
     }
+
+if backups_enabled():
+    celery_app.conf.beat_schedule.update(
+        {
+            "refresh-oxidized-inventory": {
+                "task": "meshapi.tasks.refresh_oxidized_inventory",
+                "schedule": REFRESH_INTERVAL,
+                "options": {"expires": 110},
+            },
+        }
+    )

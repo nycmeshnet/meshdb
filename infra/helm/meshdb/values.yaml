@@ -99,6 +99,10 @@ ingress:
 uisp:
   url: "https://uisp.mesh.nycmesh.net/nms"
 
+oxidized:
+  baseUrl: ""
+  clientSecret: ""
+
 redis:
   liveness_probe: "true"
   port: 6379

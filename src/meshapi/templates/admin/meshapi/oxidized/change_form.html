@@ -1,0 +1,42 @@
+{% extends "admin/import_export/change_form.html" %}
+
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  {% if oxidized_backup %}<link rel="stylesheet" href="{% static 'admin/backup.css' %}">{% endif %}
+{% endblock %}
+
+{% block after_field_sets %}
+  {{ block.super }}
+  {% if oxidized_backup %}
+    <fieldset class="module aligned">
+      <h2>Configuration backups</h2>
+      {% if oxidized_snapshot.stale %}
+        <p>Showing backup data from {{ oxidized_snapshot.last_refreshed_at }}</p>
+      {% endif %}
+      <dl class="backup-details">
+        <dt>Backup model</dt><dd>{{ oxidized_backup.model }}</dd>
+        {% if oxidized_backup.group and oxidized_backup.group|lower != oxidized_backup.model|lower %}
+          <dt>Group</dt><dd>{{ oxidized_backup.group }}</dd>
+        {% endif %}
+        <dt>Status</dt>
+        <dd>
+          {% if oxidized_backup.last_status %}
+            <img src="{% if oxidized_backup.last_status == 'success' %}{% static 'admin/img/icon-yes.svg' %}{% else %}{% static 'admin/img/icon-no.svg' %}{% endif %}" alt="">
+          {% endif %}
+          {{ oxidized_status }}
+        </dd>
+        <dt>Last attempt</dt><dd>{% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_update %}</dd>
+        <dt>Last successful backup</dt><dd>{% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_success %}</dd>
+        <dt>Last changed</dt>
+        <dd>
+          {% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_changed %}
+        </dd>
+        <dt>Last failure</dt><dd>{% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_failure %}</dd>
+        <dt>Run duration</dt>
+        <dd>{% if oxidized_backup.duration is not None %}{{ oxidized_backup.duration|floatformat:2 }} s{% else %}—{% endif %}</dd>
+      </dl>
+    </fieldset>
+  {% endif %}
+{% endblock %}
