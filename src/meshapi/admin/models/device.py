@@ -17,6 +17,7 @@ from meshapi.widgets import ExternalHyperlinkWidget
 from ..inlines import DeviceLinkInline
 from ..ranked_search import RankedSearchMixin
 from ..utils import downclass_device, get_admin_url
+from .backup import BACKUP_LIST_FILTERS, DeviceBackupAdminMixin
 
 UISP_URL: str = os.environ.get("UISP_URL", "https://uisp.mesh.nycmesh.net/nms")
 
@@ -35,7 +36,7 @@ class DeviceAdminForm(forms.ModelForm):
 
 
 @admin.register(Device)
-class DeviceAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin):
+class DeviceAdmin(DeviceBackupAdminMixin, RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin):
     form = DeviceAdminForm
     search_fields = ["name__icontains", "@notes"]
     search_vector = SearchVector("name", weight="A") + SearchVector("notes", weight="D")
@@ -47,6 +48,7 @@ class DeviceAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, Simpl
     list_filter = [
         "status",
         "install_date",
+        *BACKUP_LIST_FILTERS,
     ]
     fieldsets: List[Any] = [
         (
@@ -89,7 +91,11 @@ class DeviceAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, Simpl
 
         # If we are calling the search endpoint from the dropdown on the link model, don't exclude
         # anything, keep all the sectors and APs as options
-        if not request.GET.get("model_name") == "link":
+        if not (
+            request.resolver_match
+            and request.resolver_match.url_name == "autocomplete"
+            and request.GET.get("model_name") == "link"
+        ):
             # However, if we are on the main search/list page, exclude these other models since
             # they have their own pages for this
             queryset = queryset.exclude(sector__isnull=False).exclude(accesspoint__isnull=False)

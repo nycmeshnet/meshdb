@@ -1,0 +1,67 @@
+{% extends "admin/base_site.html" %}
+
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/backup.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ device_url }}">{{ device }}</a> &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <p><a href="{{ config_url }}">View config</a> · <a href="{{ history_url }}">Version history</a></p>
+  {% if error %}
+    <p class="errornote">{{ error }}</p>
+  {% elif versions %}
+    {% if versions|length > 1 %}
+      <form class="backup-compare" method="get" action="{{ diff_url }}">
+        <label for="older">From</label>
+        <select name="older" id="older" required>
+          {% for version in versions %}
+            <option value="{{ version.oid }}"{% if forloop.counter == 2 %} selected{% endif %}>{{ version.time }} · {{ version.oid|slice:':12' }}</option>
+          {% endfor %}
+        </select>
+        <label for="newer">To</label>
+        <select name="newer" id="newer" required>
+          {% for version in versions %}
+            <option value="{{ version.oid }}">{{ version.time }} · {{ version.oid|slice:':12' }}</option>
+          {% endfor %}
+        </select>
+        <button class="button" type="submit">Compare revisions</button>
+      </form>
+    {% endif %}
+    <table class="backup-history">
+      <thead><tr><th scope="col">Saved at</th><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Message</th><th scope="col">Changes</th></tr></thead>
+      <tbody>
+        {% for version, previous in history_rows %}
+          <tr>
+            <td>{{ version.time }}</td>
+            <td><a href="{{ config_url }}?revision={{ version.oid }}" title="{{ version.oid }}">{{ version.oid|slice:':12' }}</a></td>
+            <td>{{ version.author }}</td>
+            <td>{{ version.message }}</td>
+            <td>
+              {% if previous %}
+                <a href="{{ diff_url }}?older={{ previous.oid }}&amp;newer={{ version.oid }}">Compare with previous</a>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% elif text is not None %}
+    <pre class="backup-code" tabindex="0">{% for line in text.splitlines %}<span data-line="{{ forloop.counter }}">{{ line }}</span>{% endfor %}</pre>
+  {% elif diff_lines is not None %}
+    {% if diff_lines %}
+      <pre class="backup-code" tabindex="0">{% for style, line in diff_lines %}<span class="{{ style }}">{{ line }}</span>{% endfor %}</pre>
+    {% else %}
+      <p>No differences.</p>
+    {% endif %}
+  {% else %}
+    <p>No configuration versions have been saved.</p>
+  {% endif %}
+{% endblock %}
