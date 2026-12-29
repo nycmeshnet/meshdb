@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from meshapi.models import AccessPoint, Device, DeviceBackup, Node, OxidizedSnapshot, Sector
 from meshapi.tests.sample_data import sample_device, sample_node
-from meshapi.util.oxidized_backups import refresh_metadata
+from meshapi.util.oxidized_backups import backfill_change_dates, refresh_metadata
 
 BASE = "https://oxidized.example"
 OLDER = "1" * 40
@@ -66,6 +66,17 @@ class OxidizedBackupsTest(TestCase):
             inventory_node("saved-sector", "192.0.2.3", status="no_connection"),
         ]
         self.inventory = self.upstream.get(f"{BASE}/nodes.json", json=self.nodes)
+        self.upstream.get(f"{BASE}/nodes/stats.json", json={"saved-router": "#<Oxidized::Node::Stats:0x1>"})
+        self.upstream.get(
+            f"{BASE}/nodes/stats",
+            text="""<table id="statsTable">
+                <thead><tr><th>Name</th><th>Total Runs</th><th>Total Failures</th><th>Failure Rate</th>
+                    <th>Average Run Time</th><th>Last Status</th><th>Last Update</th><th>Last Failure</th></tr></thead>
+                <tbody><tr><td>saved-router</td><td>4</td><td>1</td><td>25.00%</td><td>2.20</td><td>success</td>
+                    <td epoch="1795878000">2026-11-28 15:00:00 UTC</td>
+                    <td epoch="1795874400">2026-11-28 14:00:00 UTC</td></tr></tbody>
+            </table>""",
+        )
         self.upstream.get(f"{BASE}/node/show/saved-router.json", json={**self.nodes[0], "group": None})
         self.upstream.get(f"{BASE}/node/fetch/saved-router.json", json=["set value <script>\n"])
         self.upstream.get(f"{BASE}/node/version.json?node_full=saved-router", json=self.versions())
@@ -100,6 +111,9 @@ class OxidizedBackupsTest(TestCase):
         self.assertContains(details, "Last successful backup")
         self.assertContains(details, "2.20 s")
         self.assertContains(details, "Backup model")
+        self.assertContains(details, "25.0%")
+        self.assertContains(details, "(1 of 4 runs)")
+        self.assertIsNotNone(DeviceBackup.objects.get(device=self.devices["device"]).last_failure)
         for device in (self.unmatched, self.missing_ip):
             self.assertNotContains(
                 self.client.get(f"/admin/meshapi/device/{device.pk}/change/"), "Configuration backups"
@@ -128,6 +142,19 @@ class OxidizedBackupsTest(TestCase):
         failed = self.client.get(url, {"backup_status": "failed"})
         self.assertEqual(list(failed.context["cl"].queryset.values_list("pk", flat=True)), [self.unmatched.pk])
 
+    def test_inventory_is_visible_before_statistics_and_survives_stats_failure(self):
+        def stats_unavailable(request, context):
+            self.assertEqual(DeviceBackup.objects.count(), 3)
+            context.status_code = 503
+            return ""
+
+        self.upstream.get(f"{BASE}/nodes/stats", text=stats_unavailable)
+        refresh_metadata()
+        backup = DeviceBackup.objects.get(device=self.devices["device"])
+        self.assertEqual(backup.last_status, "success")
+        self.assertIsNone(backup.failure_rate)
+        self.assertFalse(OxidizedSnapshot.objects.get().stale)
+
     def test_outage_cache_recovery_and_inventory_removal(self):
         refresh_metadata()
         original = DeviceBackup.objects.get(device=self.devices["device"])
@@ -146,6 +173,16 @@ class OxidizedBackupsTest(TestCase):
         self.assertEqual(restored.last_update, original.last_update)
         self.assertEqual(restored.last_changed, original.last_changed)
         self.assertFalse(DeviceBackup.objects.filter(device=self.devices["accesspoint"]).exists())
+
+    def test_unique_ips_and_history_backfill(self):
+        self.upstream.get(f"{BASE}/nodes.json", json=[{**self.nodes[0], "mtime": "unknown"}, *self.nodes[1:]])
+        Device.objects.filter(pk=self.unmatched.pk).update(ip_address=self.devices["sector"].ip_address)
+        refresh_metadata()
+        self.assertFalse(DeviceBackup.objects.filter(device=self.devices["sector"]).exists())
+        self.assertIsNone(DeviceBackup.objects.get(device=self.devices["device"]).last_changed)
+        backfill_change_dates()
+        backup = DeviceBackup.objects.get(device=self.devices["device"])
+        self.assertEqual(backup.last_changed.isoformat(), "2026-11-28T13:00:00+00:00")
 
     def test_unchanged_backup_advances_attempt_and_success(self):
         refresh_metadata()
@@ -235,6 +272,29 @@ class OxidizedBackupsTest(TestCase):
         self.assertNotContains(self.client.get(f"{root}{device.pk}/change/"), "Configuration backups")
         self.assertEqual(self.client.get(f"{root}{device.pk}/backup/config/").status_code, 404)
 
+    def test_unknown_mtime_after_success_rechecks_old_date(self):
+        refresh_metadata()
+        node = {
+            **self.nodes[0],
+            "mtime": "unknown",
+            "last": {**self.nodes[0]["last"], "end": "2026-12-25 09:30:00 UTC"},
+        }
+        self.upstream.get(f"{BASE}/nodes.json", json=[node])
+        history = self.upstream.get(
+            f"{BASE}/node/version.json?node_full=saved-router",
+            json=[{**self.versions()[1], "time": "2026-12-25T09:30:00Z"}],
+        )
+        refresh_metadata()
+        backfill_change_dates()
+        self.assertEqual(DeviceBackup.objects.get().last_changed.isoformat(), "2026-12-25T09:30:00+00:00")
+        node["last"]["end"] = "2026-12-25 09:40:00 UTC"
+        refresh_metadata()
+        backfill_change_dates()
+        self.assertEqual(history.call_count, 1)
+        DeviceBackup.objects.update(history_attempt_at=timezone.now() - timedelta(hours=2))
+        backfill_change_dates()
+        self.assertEqual(history.call_count, 2)
+
     def test_staff_without_device_roles_cannot_read_or_queue(self):
         refresh_metadata()
         self.client.force_login(User.objects.create_user(username="staff", is_staff=True))
@@ -299,6 +359,7 @@ class OxidizedConcurrentRefreshTest(TransactionTestCase):
 
         with (
             patch("meshapi.util.oxidized_client.OxidizedClient.nodes", side_effect=fetch_inventory) as nodes,
+            patch("meshapi.util.oxidized_client.OxidizedClient.stats", return_value={}),
             ThreadPoolExecutor(max_workers=1) as pool,
         ):
             first = pool.submit(refresh_in_worker)

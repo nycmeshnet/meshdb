@@ -9,6 +9,7 @@ from flags.state import disable_flag, enable_flag
 from meshapi.models.devices.backup import REFRESH_INTERVAL
 from meshapi.util.admin_notifications import notify_admins
 from meshapi.util.django_flag_decorator import skip_if_flag_disabled
+from meshapi.util.oxidized_backups import backfill_change_dates
 from meshapi.util.oxidized_backups import enabled as backups_enabled
 from meshapi.util.oxidized_backups import refresh_metadata
 from meshapi.util.panoramas import sync_github_panoramas
@@ -25,6 +26,11 @@ from meshdb.settings import MESHDB_ENVIRONMENT
 @celery_app.task(ignore_result=True, time_limit=110)
 def refresh_oxidized_inventory() -> None:
     refresh_metadata()
+
+
+@celery_app.task(ignore_result=True, time_limit=240)
+def backfill_oxidized_change_dates() -> None:
+    backfill_change_dates()
 
 
 @celery_app.task
@@ -151,6 +157,11 @@ if backups_enabled():
                 "task": "meshapi.tasks.refresh_oxidized_inventory",
                 "schedule": REFRESH_INTERVAL,
                 "options": {"expires": 110},
+            },
+            "backfill-oxidized-history": {
+                "task": "meshapi.tasks.backfill_oxidized_change_dates",
+                "schedule": 60.0,
+                "options": {"expires": 55},
             },
         }
     )

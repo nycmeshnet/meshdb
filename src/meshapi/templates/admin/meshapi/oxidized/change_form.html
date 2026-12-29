@@ -32,6 +32,7 @@
         <dt>Last changed</dt>
         <dd>
           {% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_changed %}
+          {% if not oxidized_backup.history_checked %}Waiting for version history{% endif %}
         </dd>
         <dt>Last failure</dt><dd>{% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_failure %}</dd>
         <dt>Run duration</dt>

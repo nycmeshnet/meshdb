@@ -1,10 +1,11 @@
 import logging
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F, Q
 from django.utils import timezone
 
 from meshapi.models import Device, DeviceBackup, OxidizedSnapshot
@@ -147,3 +148,40 @@ def refresh_metadata() -> OxidizedSnapshot | None:
 
         store_statistics(stats)
         return OxidizedSnapshot.objects.get(pk=1)
+
+
+def backfill_change_dates() -> None:
+    """Check a bounded batch, oldest attempts first, without holding row locks during HTTP."""
+    if not enabled():
+        return
+    with advisory_lock("oxidized_change_dates", wait=False) as acquired:
+        if not acquired:
+            return
+        # A collector restart can hide a change even when we already have an older date.
+        # Limit repeat lookups for unchanged devices and rotate past failures.
+        pending = (
+            DeviceBackup.objects.filter(history_checked=False)
+            .filter(Q(history_attempt_at__isnull=True) | Q(history_attempt_at__lte=timezone.now() - timedelta(hours=1)))
+            .order_by(F("history_attempt_at").asc(nulls_first=True), "pk")[:48]
+        )
+        with OxidizedClient() as client:
+            for backup in pending:
+                current = DeviceBackup.objects.filter(
+                    pk=backup.pk,
+                    name=backup.name,
+                    group=backup.group,
+                    ip_address=backup.ip_address,
+                    last_success=backup.last_success,
+                    history_checked=False,
+                )
+                try:
+                    versions = client.versions(backup_identity(backup))
+                except OxidizedError as error:
+                    logger.warning("Could not read backup history for %s: %s", backup.pk, error)
+                    current.update(history_attempt_at=timezone.now())
+                    continue
+                current.update(
+                    last_changed=versions[0].time if versions else backup.last_changed,
+                    history_checked=True,
+                    history_attempt_at=timezone.now(),
+                )
