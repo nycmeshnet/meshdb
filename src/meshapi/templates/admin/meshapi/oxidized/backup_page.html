@@ -7,6 +7,14 @@
   <link rel="stylesheet" href="{% static 'admin/backup.css' %}">
 {% endblock %}
 
+{% block extrahead %}
+  {{ block.super }}
+  {% if text is not None %}
+    <script defer src="{% static 'admin/vendor/highlight.min.js' %}"></script>
+    <script defer src="{% static 'admin/backup.js' %}"></script>
+  {% endif %}
+{% endblock %}
+
 {% block breadcrumbs %}
   <div class="breadcrumbs">
     <a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ device_url }}">{{ device }}</a> &rsaquo; {{ title }}
@@ -54,7 +62,7 @@
       </tbody>
     </table>
   {% elif text is not None %}
-    <pre class="backup-code" tabindex="0">{% for line in text.splitlines %}<span data-line="{{ forloop.counter }}">{{ line }}</span>{% endfor %}</pre>
+    <pre class="backup-code" tabindex="0" data-model="{{ model }}">{% for line in text.splitlines %}<span data-line="{{ forloop.counter }}">{{ line }}</span>{% endfor %}</pre>
   {% elif diff_lines is not None %}
     {% if diff_lines %}
       <pre class="backup-code" tabindex="0">{% for style, line in diff_lines %}<span class="{{ style }}">{{ line }}</span>{% endfor %}</pre>

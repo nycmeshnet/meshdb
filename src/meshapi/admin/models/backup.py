@@ -257,7 +257,7 @@ class DeviceBackupAdminMixin(_Base):
                 revisions = () if revision is None else (revision,)
                 (text,) = backup_actions.configurations(backup, *revisions)
                 title = "Saved configuration" if revision is None else f"Configuration at {revision[:12]}"
-                return self.backup_page(request, device, title, text=text)
+                return self.backup_page(request, device, title, model=backup.model, text=text)
             older, newer = request.GET.get("older"), request.GET.get("newer")
             if older and newer and older != newer:
                 return self.backup_page(

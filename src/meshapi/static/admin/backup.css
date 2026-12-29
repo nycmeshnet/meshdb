@@ -60,6 +60,23 @@
     background: rgba(240, 70, 70, 0.16);
 }
 
+.backup-code[data-model] {
+    color-scheme: light dark;
+}
+
+html[data-theme="light"] .backup-code { color-scheme: light; }
+html[data-theme="dark"] .backup-code { color-scheme: dark; }
+
+.backup-code .hljs-comment { color: var(--body-quiet-color); font-style: italic; }
+.backup-code .hljs-keyword,
+.backup-code .hljs-built_in { color: light-dark(#7540a2, #d4acff); font-weight: bold; }
+.backup-code .hljs-title,
+.backup-code .hljs-attr,
+.backup-code .hljs-attribute { color: light-dark(#075fa2, #81caff); }
+.backup-code .hljs-number,
+.backup-code .hljs-literal { color: light-dark(#a14204, #ffb879); }
+.backup-code .hljs-string { color: light-dark(#146936, #85dda4); }
+
 .backup-details {
     display: grid;
     grid-template-columns: minmax(9em, 190px) 1fr;
