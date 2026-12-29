@@ -1,3 +1,19 @@
+.backup-compare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 20px 0;
+}
+
+.backup-compare .button {
+    padding: 7px 12px;
+}
+
+.backup-history {
+    width: 100%;
+}
+
 .backup-code {
     overflow: auto;
     border: 1px solid var(--border-color);
@@ -25,6 +41,23 @@
     color: var(--body-quiet-color);
     text-align: right;
     user-select: none;
+}
+
+.backup-code .header {
+    background: var(--darkened-bg);
+    font-weight: bold;
+}
+
+.backup-code .hunk {
+    background: rgba(60, 145, 230, 0.15);
+}
+
+.backup-code .added {
+    background: rgba(46, 180, 87, 0.18);
+}
+
+.backup-code .removed {
+    background: rgba(240, 70, 70, 0.16);
 }
 
 .backup-details {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, Callable, cast
 
 from django.contrib import admin
@@ -161,6 +162,7 @@ class DeviceBackupAdminMixin(_Base):
                     oxidized_backup=backup,
                     oxidized_status=status_label(backup),
                     oxidized_config_url=self.backup_url("backup_config", obj),
+                    oxidized_history_url=self.backup_url("backup_history", obj),
                 )
         return super().render_change_form(request, context, add, change, form_url, obj)
 
@@ -178,6 +180,16 @@ class DeviceBackupAdminMixin(_Base):
                 "<str:object_id>/backup/config/",
                 self.admin_site.admin_view(self.backup_config_view),
                 name=f"{prefix}_backup_config",
+            ),
+            path(
+                "<str:object_id>/backup/history/",
+                self.admin_site.admin_view(self.backup_history_view),
+                name=f"{prefix}_backup_history",
+            ),
+            path(
+                "<str:object_id>/backup/diff/",
+                self.admin_site.admin_view(self.backup_diff_view),
+                name=f"{prefix}_backup_diff",
             ),
         ] + super().get_urls()
 
@@ -204,6 +216,9 @@ class DeviceBackupAdminMixin(_Base):
                 "title": title,
                 "device": device,
                 "device_url": self.backup_url("change", device),
+                "history_url": self.backup_url("backup_history", device),
+                "config_url": self.backup_url("backup_config", device),
+                "diff_url": self.backup_url("backup_diff", device),
                 **context,
             },
         )
@@ -220,10 +235,26 @@ class DeviceBackupAdminMixin(_Base):
         device = self.get_backup_device(request, object_id)
         backup = self.get_backup(device)
         try:
+            if page == "history":
+                versions = backup_actions.history(backup)
+                return self.backup_page(
+                    request,
+                    device,
+                    "Configuration history",
+                    versions=versions,
+                    history_rows=zip_longest(versions, versions[1:]),
+                )
             if page == "config":
-                (text,) = backup_actions.configurations(backup)
-                return self.backup_page(request, device, "Saved configuration", text=text)
-            raise Http404
+                revision = request.GET.get("revision")
+                revisions = () if revision is None else (revision,)
+                (text,) = backup_actions.configurations(backup, *revisions)
+                title = "Saved configuration" if revision is None else f"Configuration at {revision[:12]}"
+                return self.backup_page(request, device, title, text=text)
+            older, newer = request.GET.get("older"), request.GET.get("newer")
+            if older and newer and older != newer:
+                return self.backup_page(
+                    request, device, "Configuration diff", diff_lines=backup_actions.compare(backup, older, newer)
+                )
         except OxidizedNotFound as error:
             response = self.backup_page(request, device, "Configuration unavailable", error=str(error))
             response.status_code = 404
@@ -235,6 +266,13 @@ class DeviceBackupAdminMixin(_Base):
             )
             response.status_code = 503
             return response
+        raise Http404("Select saved revisions from this device’s configuration history")
 
     def backup_config_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         return self.read_backup(request, object_id, "config")
+
+    def backup_history_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        return self.read_backup(request, object_id, "history")
+
+    def backup_diff_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        return self.read_backup(request, object_id, "diff")

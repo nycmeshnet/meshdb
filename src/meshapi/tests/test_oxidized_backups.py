@@ -15,6 +15,8 @@ from meshapi.tests.sample_data import sample_device, sample_node
 from meshapi.util.oxidized_backups import refresh_metadata
 
 BASE = "https://oxidized.example"
+OLDER = "1" * 40
+NEWER = "2" * 40
 
 
 def inventory_node(name, ip, *, group=None, changed="2026-11-28 13:00:00 +0000", status="success"):
@@ -66,6 +68,14 @@ class OxidizedBackupsTest(TestCase):
         self.inventory = self.upstream.get(f"{BASE}/nodes.json", json=self.nodes)
         self.upstream.get(f"{BASE}/node/show/saved-router.json", json={**self.nodes[0], "group": None})
         self.upstream.get(f"{BASE}/node/fetch/saved-router.json", json=["set value <script>\n"])
+        self.upstream.get(f"{BASE}/node/version.json?node_full=saved-router", json=self.versions())
+
+    @staticmethod
+    def versions():
+        return [
+            {"oid": OLDER, "time": "2026-11-26T13:00:00Z", "author": {"name": "Oxidized"}, "message": "First backup"},
+            {"oid": NEWER, "time": "2026-11-28T13:00:00Z", "author": {"name": "Oxidized"}, "message": "Update"},
+        ]
 
     def test_list_details_and_shared_cache(self):
         refresh_metadata()
@@ -149,7 +159,7 @@ class OxidizedBackupsTest(TestCase):
         self.assertEqual(updated.last_changed, original.last_changed)
         self.assertEqual(updated.last_failure, original.last_failure)
 
-    def test_config_is_escaped_and_access_controlled(self):
+    def test_config_history_and_diff_are_escaped_and_access_controlled(self):
         refresh_metadata()
         base = f"/admin/meshapi/device/{self.devices['device'].pk}/backup/"
         self.client.force_login(self.viewer)
@@ -157,6 +167,21 @@ class OxidizedBackupsTest(TestCase):
         self.assertContains(response, "&lt;script&gt;")
         self.assertIn("no-store", response["Cache-Control"])
         self.assertContains(response, 'data-line="1"')
+        history = self.client.get(f"{base}history/")
+        self.assertContains(history, "Compare revisions")
+        self.assertContains(history, "Compare with previous", count=1)
+        self.assertContains(history, f"{base}diff/?older={OLDER}&amp;newer={NEWER}")
+        for oid, text in ((OLDER, "old\n"), (NEWER, "new <script>\n")):
+            self.upstream.get(f"{BASE}/node/version/view.json?oid={oid}", json=[text])
+        revision = self.client.get(f"{base}config/", {"revision": NEWER})
+        self.assertContains(revision, "new &lt;script&gt;")
+        diff = self.client.get(f"{base}diff/", {"older": OLDER, "newer": NEWER})
+        self.assertContains(diff, '<span class="removed">-old</span>')
+        self.assertContains(diff, '<span class="added">+new &lt;script&gt;</span>')
+        self.assertContains(diff, '<span class="header">', count=2)
+        self.upstream.get(f"{BASE}/node/version/view.json?oid={NEWER}", json=["old\n"])
+        self.assertContains(self.client.get(f"{base}diff/", {"older": OLDER, "newer": NEWER}), "No differences.")
+        self.assertEqual(self.client.get(f"{base}config/", {"revision": "0" * 40}).status_code, 404)
 
     def test_live_identity_change_blocks_config_(self):
         refresh_metadata()
@@ -192,7 +217,7 @@ class OxidizedBackupsTest(TestCase):
         requests_before = self.upstream.call_count
         for model, device in self.devices.items():
             base = f"/admin/meshapi/{model}/{device.pk}/backup/"
-            for page in ("config",):
+            for page in ("config", "history", "diff"):
                 self.assertEqual(self.client.get(f"{base}{page}/").status_code, 403)
         self.assertEqual(self.upstream.call_count, requests_before)
 

@@ -1,3 +1,5 @@
+from difflib import unified_diff
+
 from meshapi.models import DeviceBackup
 
 from .oxidized_backups import backup_identity
@@ -22,3 +24,10 @@ def configurations(backup: DeviceBackup, *revisions: str) -> list[str]:
         if not set(revisions) <= valid:
             raise OxidizedNotFound("Unknown configuration revision")
         return [client.config(identity, oid) for oid in revisions]
+
+
+def compare(backup: DeviceBackup, older: str, newer: str) -> list[tuple[str, str]]:
+    old, new = configurations(backup, older, newer)
+    patch = unified_diff(old.splitlines(), new.splitlines(), older[:12], newer[:12], lineterm="")
+    styles = {"+": "added", "-": "removed", "@": "hunk"}
+    return [("header" if index < 2 else styles.get(line[:1], "context"), line) for index, line in enumerate(patch)]
