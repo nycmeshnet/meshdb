@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import requests
 from django.conf import settings
+from lxml import etree, html
 
 
 class OxidizedError(Exception):
@@ -75,6 +76,14 @@ class InventoryNode:
 
 
 @dataclass(frozen=True)
+class BackupStats:
+    last_success: datetime | None
+    last_failure: datetime | None
+    total: int
+    failed: int
+
+
+@dataclass(frozen=True)
 class ConfigVersion:
     oid: str
     time: datetime
@@ -131,6 +140,61 @@ def parse_inventory(data: Any) -> list[InventoryNode]:
             )
         )
     return nodes
+
+
+def parse_stats_json(data: Any) -> dict[str, BackupStats]:
+    if not isinstance(data, dict):
+        raise OxidizedError("Invalid Oxidized statistics")
+    stats = {}
+    for name, entry in data.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("counter"), dict):
+            raise OxidizedError("Oxidized statistics are not structured JSON")
+        counters = entry["counter"]
+        if any(type(count) is not int or count < 0 for count in counters.values()):
+            raise OxidizedError("Invalid Oxidized run counts")
+        times: dict[str, datetime] = {}
+        for status, runs in entry.items():
+            if status == "counter":
+                continue
+            if not isinstance(runs, list) or any(not isinstance(run, dict) for run in runs):
+                raise OxidizedError("Invalid Oxidized run history")
+            ends = [end for run in runs if (end := timestamp(run.get("end"))) is not None]
+            if ends:
+                times[status] = max(ends)
+        failures = [end for status, end in times.items() if status != "success"]
+        total = sum(counters.values())
+        stats[name] = BackupStats(
+            times.get("success"), max(failures, default=None), total, total - counters.get("success", 0)
+        )
+    return stats
+
+
+def parse_stats_html(data: bytes) -> dict[str, BackupStats]:
+    try:
+        document = html.fromstring(data, parser=html.HTMLParser(no_network=True))
+        (table,) = document.xpath('//table[@id="statsTable"]')
+        headers = [header.text_content().strip() for header in table.xpath("./thead/tr/th")]
+        name, total, failed, success_at, failure_at = (
+            headers.index(label) for label in ("Name", "Total Runs", "Total Failures", "Last Update", "Last Failure")
+        )
+        stats: dict[str, BackupStats] = {}
+        for row in table.xpath("./tbody/tr"):
+            cells = row.xpath("./td")
+            node = cells[name].text_content().strip()
+            total_runs = int(cells[total].text_content())
+            failed_runs = int(cells[failed].text_content())
+            if not node or node in stats or not 0 <= failed_runs <= total_runs:
+                raise ValueError("Invalid statistics row")
+            success, failure = (int(cells[index].get("epoch", "0")) for index in (success_at, failure_at))
+            stats[node] = BackupStats(
+                datetime.fromtimestamp(success, tz=timezone.utc) if success > 0 else None,
+                datetime.fromtimestamp(failure, tz=timezone.utc) if failure > 0 else None,
+                total_runs,
+                failed_runs,
+            )
+        return stats
+    except (etree.LxmlError, IndexError, ValueError, OSError, OverflowError):
+        raise OxidizedError("Unrecognized Oxidized stats page") from None
 
 
 TOKEN_URL = "https://keycloak.nycmesh.net/realms/nycmesh/protocol/openid-connect/token"
@@ -219,6 +283,12 @@ class OxidizedClient:
 
     def nodes(self) -> list[InventoryNode]:
         return parse_inventory(self._json("/nodes.json"))
+
+    def stats(self) -> dict[str, BackupStats]:
+        try:
+            return parse_stats_json(self._json("/nodes/stats.json"))
+        except OxidizedError:
+            return parse_stats_html(self._request("/nodes/stats", headers={"Accept": "text/html"}))
 
     def verify_node(self, identity: NodeIdentity) -> None:
         data = self._json(f"/node/show/{quote(identity.name, safe='')}.json")

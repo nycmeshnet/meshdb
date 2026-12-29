@@ -10,7 +10,7 @@ from django.utils import timezone
 from meshapi.models import Device, DeviceBackup, OxidizedSnapshot
 
 from .django_pglocks import advisory_lock
-from .oxidized_client import InventoryNode, NodeIdentity, OxidizedClient, OxidizedError, management_ip
+from .oxidized_client import BackupStats, InventoryNode, NodeIdentity, OxidizedClient, OxidizedError, management_ip
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +106,23 @@ def store_snapshot(nodes: list[InventoryNode], refreshed_at: datetime) -> None:
     logger.info("Refreshed Oxidized inventory: %d of %d nodes matched MeshDB devices", len(backups), len(nodes))
 
 
+def store_statistics(stats: dict[str, BackupStats]) -> None:
+    """Enrich the published inventory without overwriting concurrent history or queue updates."""
+    changed = []
+    fields = ["last_success", "last_failure", "total_runs", "failed_runs"]
+    for backup in DeviceBackup.objects.all():
+        entry = stats.get(backup.name)
+        before = [getattr(backup, field) for field in fields]
+        if entry:
+            backup.last_success = latest(backup.last_success, entry.last_success)
+            backup.last_failure = latest(backup.last_failure, entry.last_failure)
+        backup.total_runs = entry.total if entry else None
+        backup.failed_runs = entry.failed if entry else None
+        if before != [getattr(backup, field) for field in fields]:
+            changed.append(backup)
+    DeviceBackup.objects.bulk_update(changed, fields, batch_size=250)
+
+
 def refresh_metadata() -> OxidizedSnapshot | None:
     if not enabled():
         return None
@@ -122,4 +139,11 @@ def refresh_metadata() -> OxidizedSnapshot | None:
                 )
                 return snapshot
             store_snapshot(nodes, timezone.now())
+            try:
+                stats = client.stats()
+            except OxidizedError as error:
+                logger.warning("Could not refresh Oxidized statistics: %s", error)
+                stats = {}
+
+        store_statistics(stats)
         return OxidizedSnapshot.objects.get(pk=1)

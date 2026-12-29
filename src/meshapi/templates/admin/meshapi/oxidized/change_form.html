@@ -36,6 +36,12 @@
         <dt>Last failure</dt><dd>{% include "admin/meshapi/oxidized/time.html" with date=oxidized_backup.last_failure %}</dd>
         <dt>Run duration</dt>
         <dd>{% if oxidized_backup.duration is not None %}{{ oxidized_backup.duration|floatformat:2 }} s{% else %}—{% endif %}</dd>
+        <dt>Failure rate</dt>
+        <dd>
+          {% if oxidized_backup.failure_rate is not None %}
+            {{ oxidized_backup.failure_rate|floatformat:1 }}% ({{ oxidized_backup.failed_runs }} of {{ oxidized_backup.total_runs }} runs)
+          {% elif oxidized_backup.total_runs == 0 %}No runs recorded{% else %}Unavailable{% endif %}
+        </dd>
       </dl>
       <div class="form-row">
         <a class="button" href="{{ oxidized_config_url }}">View config</a>
