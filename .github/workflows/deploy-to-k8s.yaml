@@ -35,9 +35,16 @@ jobs:
           private-key: ${{ secrets.WIREGUARD_PRIVATE_KEY }}
 
       - name: Deploy Helm Chart
+        env:
+          OXIDIZED_BASE_URL: ${{ vars.OXIDIZED_BASE_URL }}
+          OXIDIZED_CLIENT_SECRET: ${{ secrets.OXIDIZED_CLIENT_SECRET }}
         run: |
           # Get the kubeconfig
           scp ${{ secrets.SSH_USER }}@${{ secrets.SSH_TARGET_IP }}:~/.kube/config ./
+
+          oxidized_secret_file=$(mktemp)
+          trap 'rm -f "$oxidized_secret_file"' EXIT
+          printf '%s' "$OXIDIZED_CLIENT_SECRET" > "$oxidized_secret_file"
 
           # Install the chart with helm
           helm upgrade --install --kubeconfig ./config --kube-apiserver https://${{ secrets.SSH_TARGET_IP }}:6443 -n ${{ vars.APP_NAMESPACE }} --create-namespace ${{ vars.APP_NAMESPACE }} infra/helm/${{ vars.APP_NAMESPACE }}/ \
@@ -66,6 +73,8 @@ jobs:
           --set uisp.url="${{ secrets.UISP_URL }}" \
           --set uisp.user="${{ secrets.UISP_USER }}" \
           --set uisp.psk="${{ secrets.UISP_PSK }}" \
+          --set-string oxidized.baseUrl="$OXIDIZED_BASE_URL" \
+          --set-file oxidized.clientSecret="$oxidized_secret_file" \
           --set adminmap.base_url="${{ vars.ADMIN_MAP_BASE_URL }}" \
           --set map.base_url="${{ vars.MAP_BASE_URL }}" \
           --set meshweb.los_url="${{ vars.LOS_URL }}" \
