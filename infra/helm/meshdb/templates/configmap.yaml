@@ -31,6 +31,7 @@ data:
 
   UISP_URL: {{ .Values.uisp.url | quote }}
   UISP_USER: {{ .Values.uisp.user | quote }}
+  OXIDIZED_BASE_URL: {{ .Values.oxidized.baseUrl | quote }}
 
   ADMIN_MAP_BASE_URL: {{ .Values.adminmap.base_url | quote }}
   MAP_BASE_URL: {{ .Values.map.base_url | quote }}

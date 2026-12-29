@@ -24,6 +24,8 @@ from meshapi.util.constants import RECAPTCHA_CHECKBOX_TOKEN_HEADER, RECAPTCHA_IN
 load_dotenv()
 
 MESHDB_ENVIRONMENT = os.environ.get("MESHDB_ENVIRONMENT", "")
+OXIDIZED_BASE_URL = os.environ.get("OXIDIZED_BASE_URL", "").strip()
+OXIDIZED_CLIENT_SECRET = os.environ.get("OXIDIZED_CLIENT_SECRET", "").strip()
 
 if not MESHDB_ENVIRONMENT:
     logging.warning("Please specify MESHDB_ENVIRONMENT environment variable. Things will not work properly without it.")
