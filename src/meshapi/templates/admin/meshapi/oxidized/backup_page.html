@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/backup.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ device_url }}">{{ device }}</a> &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+  {% if error %}
+    <p class="errornote">{{ error }}</p>
+  {% elif text is not None %}
+    <pre class="backup-code" tabindex="0">{% for line in text.splitlines %}<span data-line="{{ forloop.counter }}">{{ line }}</span>{% endfor %}</pre>
+  {% endif %}
+{% endblock %}

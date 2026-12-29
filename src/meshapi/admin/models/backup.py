@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, cast
 
 from django.contrib import admin
+from django.contrib.admin.utils import unquote
+from django.core.exceptions import PermissionDenied
 from django.db.models import Case, Count, F, FilteredRelation, Q, QuerySet, When
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
+from django.template.response import TemplateResponse
+from django.urls import URLPattern, path, reverse
 
 from meshapi.models import Device, DeviceBackup, OxidizedSnapshot
+from meshapi.util import backup_actions
 from meshapi.util.oxidized_backups import enabled
+from meshapi.util.oxidized_client import OxidizedError, OxidizedNotFound
+
+logger = logging.getLogger(__name__)
 
 
 class ConfigChangedFilter(admin.DateFieldListFilter):
@@ -151,5 +160,81 @@ class DeviceBackupAdminMixin(_Base):
                     oxidized_snapshot=OxidizedSnapshot.objects.filter(pk=1).first(),
                     oxidized_backup=backup,
                     oxidized_status=status_label(backup),
+                    oxidized_config_url=self.backup_url("backup_config", obj),
                 )
         return super().render_change_form(request, context, add, change, form_url, obj)
+
+    def backup_url(self, action: str, device: Device) -> str:
+        return reverse(
+            f"admin:{self.opts.app_label}_{self.opts.model_name}_{action}",
+            args=[device.pk],
+            current_app=self.admin_site.name,
+        )
+
+    def get_urls(self) -> list[URLPattern]:
+        prefix = f"{self.opts.app_label}_{self.opts.model_name}"
+        return [
+            path(
+                "<str:object_id>/backup/config/",
+                self.admin_site.admin_view(self.backup_config_view),
+                name=f"{prefix}_backup_config",
+            ),
+        ] + super().get_urls()
+
+    def get_backup_device(self, request: HttpRequest, object_id: str, *, edit: bool = False) -> Device:
+        if not enabled():
+            raise Http404
+        device = self.get_object(request, unquote(object_id))
+        if device is None:
+            raise Http404
+        permitted = (
+            self.has_change_permission(request, device) if edit else self.has_view_or_change_permission(request, device)
+        )
+        if not permitted:
+            raise PermissionDenied
+        return device
+
+    def backup_page(self, request: HttpRequest, device: Device, title: str, **context: Any) -> TemplateResponse:
+        request.current_app = self.admin_site.name  # type: ignore[attr-defined]
+        response = TemplateResponse(
+            request,
+            "admin/meshapi/oxidized/backup_page.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": title,
+                "device": device,
+                "device_url": self.backup_url("change", device),
+                **context,
+            },
+        )
+        response["Cache-Control"] = "no-store"
+        return response
+
+    def get_backup(self, device: Device) -> DeviceBackup:
+        backup = row_backup(device)
+        if backup is None:
+            raise Http404("No backup inventory match for this device")
+        return backup
+
+    def read_backup(self, request: HttpRequest, object_id: str, page: str) -> HttpResponse:
+        device = self.get_backup_device(request, object_id)
+        backup = self.get_backup(device)
+        try:
+            if page == "config":
+                (text,) = backup_actions.configurations(backup)
+                return self.backup_page(request, device, "Saved configuration", text=text)
+            raise Http404
+        except OxidizedNotFound as error:
+            response = self.backup_page(request, device, "Configuration unavailable", error=str(error))
+            response.status_code = 404
+            return response
+        except OxidizedError as error:
+            logger.warning("Could not read Oxidized backup for MeshDB device %s: %s", device.pk, error)
+            response = self.backup_page(
+                request, device, "Configuration unavailable", error="Could not retrieve the backup."
+            )
+            response.status_code = 503
+            return response
+
+    def backup_config_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        return self.read_backup(request, object_id, "config")

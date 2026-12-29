@@ -64,6 +64,8 @@ class OxidizedBackupsTest(TestCase):
             inventory_node("saved-sector", "192.0.2.3", status="no_connection"),
         ]
         self.inventory = self.upstream.get(f"{BASE}/nodes.json", json=self.nodes)
+        self.upstream.get(f"{BASE}/node/show/saved-router.json", json={**self.nodes[0], "group": None})
+        self.upstream.get(f"{BASE}/node/fetch/saved-router.json", json=["set value <script>\n"])
 
     def test_list_details_and_shared_cache(self):
         refresh_metadata()
@@ -147,6 +149,24 @@ class OxidizedBackupsTest(TestCase):
         self.assertEqual(updated.last_changed, original.last_changed)
         self.assertEqual(updated.last_failure, original.last_failure)
 
+    def test_config_is_escaped_and_access_controlled(self):
+        refresh_metadata()
+        base = f"/admin/meshapi/device/{self.devices['device'].pk}/backup/"
+        self.client.force_login(self.viewer)
+        response = self.client.get(f"{base}config/")
+        self.assertContains(response, "&lt;script&gt;")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertContains(response, 'data-line="1"')
+
+    def test_live_identity_change_blocks_config_(self):
+        refresh_metadata()
+        base = f"/admin/meshapi/device/{self.devices['device'].pk}/backup/"
+        self.client.get("/admin/meshapi/device/")
+        self.upstream.get(f"{BASE}/node/show/saved-router.json", json={**self.nodes[0], "ip": "192.0.2.99"})
+        fetch = self.upstream.get(f"{BASE}/node/fetch/saved-router.json", json=["wrong device"])
+        self.assertEqual(self.client.get(f"{base}config/").status_code, 404)
+        self.assertFalse(fetch.called)
+
     @override_settings(OXIDIZED_CLIENT_SECRET="")
     def test_disabled_preserves_export(self):
         refresh_metadata()
@@ -154,6 +174,7 @@ class OxidizedBackupsTest(TestCase):
             root = f"/admin/meshapi/{model}/"
             self.assertNotContains(self.client.get(root), "Backup status")
             self.assertContains(self.client.get(f"{root}{device.pk}/change/"), "_export-item")
+            self.assertEqual(self.client.get(f"{root}{device.pk}/backup/config/").status_code, 404)
         self.assertFalse(self.upstream.called)
 
     def test_duplicate_after_refresh(self):
@@ -163,6 +184,40 @@ class OxidizedBackupsTest(TestCase):
         root = "/admin/meshapi/device/"
         self.assertNotContains(self.client.get(root), "RouterOS")
         self.assertNotContains(self.client.get(f"{root}{device.pk}/change/"), "Configuration backups")
+        self.assertEqual(self.client.get(f"{root}{device.pk}/backup/config/").status_code, 404)
+
+    def test_staff_without_device_roles_cannot_read(self):
+        refresh_metadata()
+        self.client.force_login(User.objects.create_user(username="staff", is_staff=True))
+        requests_before = self.upstream.call_count
+        for model, device in self.devices.items():
+            base = f"/admin/meshapi/{model}/{device.pk}/backup/"
+            for page in ("config",):
+                self.assertEqual(self.client.get(f"{base}{page}/").status_code, 403)
+        self.assertEqual(self.upstream.call_count, requests_before)
+
+    def test_subtype_permissions(self):
+        refresh_metadata()
+        for model, device in self.devices.items():
+            base = f"/admin/meshapi/{model}/{device.pk}/backup/"
+            if model != "device":
+                self.client.force_login(self.viewer)
+                self.assertEqual(self.client.get(base + "config/").status_code, 403)
+                self.assertEqual(
+                    self.client.get(
+                        f"/admin/meshapi/device/{device.pk}/backup/config/", {"model_name": "link"}
+                    ).status_code,
+                    404,
+                )
+            for action in ("view", "change"):
+                user = User.objects.create_user(username=f"{action}_{model}", is_staff=True)
+                user.user_permissions.add(
+                    Permission.objects.get(content_type__app_label="meshapi", codename=f"{action}_{model}")
+                )
+                self.client.force_login(user)
+                with (patch("meshapi.util.backup_actions.configurations", return_value=["test"]) as fetch,):
+                    self.assertEqual(self.client.get(base + "config/").status_code, 200)
+                    fetch.assert_called_once()
 
     @staticmethod
     def expire_snapshot():

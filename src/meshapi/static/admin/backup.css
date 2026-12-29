@@ -1,3 +1,32 @@
+.backup-code {
+    overflow: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    font: 13px/22px var(--font-family-monospace);
+    tab-size: 4;
+}
+
+.backup-code > span {
+    display: block;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
+    min-height: 22px;
+    padding: 0 12px;
+}
+
+.backup-code [data-line]::before {
+    content: attr(data-line);
+    display: inline-block;
+    min-width: 4ch;
+    padding-right: 12px;
+    margin-right: 12px;
+    border-right: 1px solid var(--hairline-color);
+    color: var(--body-quiet-color);
+    text-align: right;
+    user-select: none;
+}
+
 .backup-details {
     display: grid;
     grid-template-columns: minmax(9em, 190px) 1fr;

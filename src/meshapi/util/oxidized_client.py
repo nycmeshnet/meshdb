@@ -8,6 +8,7 @@ from threading import Lock
 from time import monotonic
 from types import TracebackType
 from typing import Any, Self
+from urllib.parse import quote
 
 import requests
 from django.conf import settings
@@ -53,6 +54,14 @@ class NodeIdentity:
     name: str
     group: str
     ip: str
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.group}/{self.name}" if self.group else self.name
+
+    @property
+    def config_path(self) -> str:
+        return "/".join(quote(part, safe="") for part in self.full_name.split("/"))
 
 
 @dataclass(frozen=True)
@@ -202,3 +211,21 @@ class OxidizedClient:
 
     def nodes(self) -> list[InventoryNode]:
         return parse_inventory(self._json("/nodes.json"))
+
+    def verify_node(self, identity: NodeIdentity) -> None:
+        data = self._json(f"/node/show/{quote(identity.name, safe='')}.json")
+        if not isinstance(data, dict) or node_identity(data) != identity:
+            raise OxidizedNotFound("Oxidized inventory match has changed")
+
+    def config(self, identity: NodeIdentity) -> str:
+        data = self._json(f"/node/fetch/{identity.config_path}.json")
+        if isinstance(data, list) and all(isinstance(line, str) for line in data):
+            config = "".join(data)
+            if (
+                config
+                and config not in ("node not found", "version not found")
+                and not config.startswith("unable to find '")
+            ):
+                return config
+            raise OxidizedNotFound("No configuration is stored for this device or revision")
+        raise OxidizedError("Invalid Oxidized configuration response")

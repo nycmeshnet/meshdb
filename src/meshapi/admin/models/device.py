@@ -91,7 +91,11 @@ class DeviceAdmin(DeviceBackupAdminMixin, RankedSearchMixin, ImportExportMixin, 
 
         # If we are calling the search endpoint from the dropdown on the link model, don't exclude
         # anything, keep all the sectors and APs as options
-        if not request.GET.get("model_name") == "link":
+        if not (
+            request.resolver_match
+            and request.resolver_match.url_name == "autocomplete"
+            and request.GET.get("model_name") == "link"
+        ):
             # However, if we are on the main search/list page, exclude these other models since
             # they have their own pages for this
             queryset = queryset.exclude(sector__isnull=False).exclude(accesspoint__isnull=False)
