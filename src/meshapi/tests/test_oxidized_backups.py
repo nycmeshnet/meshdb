@@ -7,7 +7,7 @@ import requests_mock
 from django.contrib import admin
 from django.contrib.auth.models import Permission, User
 from django.db import connection
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from meshapi.models import AccessPoint, Device, DeviceBackup, Node, OxidizedSnapshot, Sector
@@ -91,6 +91,7 @@ class OxidizedBackupsTest(TestCase):
                 details = self.client.get(f"/admin/meshapi/{model}/{device.pk}/change/")
                 self.assertContains(details, "_export-item")
                 self.assertContains(details, "Configuration backups")
+                self.assertContains(details, "Force update")
 
         self.assertEqual(self.upstream.call_count, requests_before)
         self.assertEqual(self.inventory.call_count, 1)
@@ -182,15 +183,38 @@ class OxidizedBackupsTest(TestCase):
         self.upstream.get(f"{BASE}/node/version/view.json?oid={NEWER}", json=["old\n"])
         self.assertContains(self.client.get(f"{base}diff/", {"older": OLDER, "newer": NEWER}), "No differences.")
         self.assertEqual(self.client.get(f"{base}config/", {"revision": "0" * 40}).status_code, 404)
+        self.assertEqual(self.client.post(f"{base}update/").status_code, 403)
+        self.assertNotContains(self.client.get(base.replace("backup/", "change/")), "Force update")
 
-    def test_live_identity_change_blocks_config_(self):
+    def test_force_update_post_csrf_and_repeat_request(self):
+        refresh_metadata()
+        base = f"/admin/meshapi/device/{self.devices['device'].pk}/"
+        backup_request = self.upstream.put(f"{BASE}/node/next/saved-router.json", json=["ok"])
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin_user)
+        self.assertEqual(csrf_client.get(f"{base}backup/update/").status_code, 405)
+        self.assertEqual(csrf_client.post(f"{base}backup/update/").status_code, 403)
+        csrf_client.get(f"{base}change/")
+        token = csrf_client.cookies["csrftoken"].value
+        for _ in range(2):
+            self.assertRedirects(
+                csrf_client.post(f"{base}backup/update/", HTTP_X_CSRFTOKEN=token),
+                f"{base}change/",
+                fetch_redirect_response=False,
+            )
+        self.assertEqual(backup_request.call_count, 1)
+
+    def test_live_identity_change_blocks_config_and_queue(self):
         refresh_metadata()
         base = f"/admin/meshapi/device/{self.devices['device'].pk}/backup/"
         self.client.get("/admin/meshapi/device/")
         self.upstream.get(f"{BASE}/node/show/saved-router.json", json={**self.nodes[0], "ip": "192.0.2.99"})
         fetch = self.upstream.get(f"{BASE}/node/fetch/saved-router.json", json=["wrong device"])
+        queue = self.upstream.put(f"{BASE}/node/next/saved-router.json", json=["ok"])
         self.assertEqual(self.client.get(f"{base}config/").status_code, 404)
+        self.assertEqual(self.client.post(f"{base}update/").status_code, 302)
         self.assertFalse(fetch.called)
+        self.assertFalse(queue.called)
 
     @override_settings(OXIDIZED_CLIENT_SECRET="")
     def test_disabled_preserves_export(self):
@@ -211,7 +235,7 @@ class OxidizedBackupsTest(TestCase):
         self.assertNotContains(self.client.get(f"{root}{device.pk}/change/"), "Configuration backups")
         self.assertEqual(self.client.get(f"{root}{device.pk}/backup/config/").status_code, 404)
 
-    def test_staff_without_device_roles_cannot_read(self):
+    def test_staff_without_device_roles_cannot_read_or_queue(self):
         refresh_metadata()
         self.client.force_login(User.objects.create_user(username="staff", is_staff=True))
         requests_before = self.upstream.call_count
@@ -219,6 +243,7 @@ class OxidizedBackupsTest(TestCase):
             base = f"/admin/meshapi/{model}/{device.pk}/backup/"
             for page in ("config", "history", "diff"):
                 self.assertEqual(self.client.get(f"{base}{page}/").status_code, 403)
+            self.assertEqual(self.client.post(base + "update/").status_code, 403)
         self.assertEqual(self.upstream.call_count, requests_before)
 
     def test_subtype_permissions(self):
@@ -240,9 +265,15 @@ class OxidizedBackupsTest(TestCase):
                     Permission.objects.get(content_type__app_label="meshapi", codename=f"{action}_{model}")
                 )
                 self.client.force_login(user)
-                with (patch("meshapi.util.backup_actions.configurations", return_value=["test"]) as fetch,):
+                with (
+                    patch("meshapi.util.backup_actions.configurations", return_value=["test"]) as fetch,
+                    patch("meshapi.util.backup_actions.request_backup", return_value=True) as queue,
+                ):
                     self.assertEqual(self.client.get(base + "config/").status_code, 200)
                     fetch.assert_called_once()
+                    result = self.client.post(base + "update/")
+                    self.assertEqual(result.status_code, 302 if action == "change" else 403)
+                    self.assertEqual(queue.called, action == "change")
 
     @staticmethod
     def expire_snapshot():

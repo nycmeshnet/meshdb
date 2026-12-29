@@ -262,3 +262,8 @@ class OxidizedClient:
                 return config
             raise OxidizedNotFound("No configuration is stored for this device or revision")
         raise OxidizedError("Invalid Oxidized configuration response")
+
+    def queue(self, identity: NodeIdentity) -> None:
+        data = self._json(f"/node/next/{quote(identity.name, safe='')}.json", method="PUT", json={})
+        if data != ["ok"]:
+            raise OxidizedError("Oxidized did not acknowledge the backup request")

@@ -76,3 +76,7 @@
 .backup-details img {
     vertical-align: middle;
 }
+
+button[form="oxidized-update"].button {
+    padding: 4px 5px;
+}

@@ -40,7 +40,17 @@
       <div class="form-row">
         <a class="button" href="{{ oxidized_config_url }}">View config</a>
         <a class="button" href="{{ oxidized_history_url }}">Version history</a>
+        {% if oxidized_update_url %}
+          <button class="button" type="submit" form="oxidized-update">Force update</button>
+        {% endif %}
       </div>
     </fieldset>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {{ block.super }}
+  {% if oxidized_update_url %}
+    <form id="oxidized-update" action="{{ oxidized_update_url }}" method="post">{% csrf_token %}</form>
   {% endif %}
 {% endblock %}

@@ -5,11 +5,11 @@ from datetime import datetime
 from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, Callable, cast
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, Count, F, FilteredRelation, Q, QuerySet, When
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
 
@@ -163,6 +163,9 @@ class DeviceBackupAdminMixin(_Base):
                     oxidized_status=status_label(backup),
                     oxidized_config_url=self.backup_url("backup_config", obj),
                     oxidized_history_url=self.backup_url("backup_history", obj),
+                    oxidized_update_url=(
+                        self.backup_url("backup_update", obj) if self.has_change_permission(request, obj) else None
+                    ),
                 )
         return super().render_change_form(request, context, add, change, form_url, obj)
 
@@ -190,6 +193,11 @@ class DeviceBackupAdminMixin(_Base):
                 "<str:object_id>/backup/diff/",
                 self.admin_site.admin_view(self.backup_diff_view),
                 name=f"{prefix}_backup_diff",
+            ),
+            path(
+                "<str:object_id>/backup/update/",
+                self.admin_site.admin_view(self.backup_update_view),
+                name=f"{prefix}_backup_update",
             ),
         ] + super().get_urls()
 
@@ -276,3 +284,18 @@ class DeviceBackupAdminMixin(_Base):
 
     def backup_diff_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         return self.read_backup(request, object_id, "diff")
+
+    def backup_update_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        device = self.get_backup_device(request, object_id, edit=True)
+        redirect = HttpResponseRedirect(self.backup_url("change", device))
+        try:
+            if backup_actions.request_backup(self.get_backup(device), request.user.pk):
+                messages.success(request, "The next backup for this device has been prioritized.")
+            else:
+                messages.info(request, "A backup request is in progress or was made within the past minute.")
+        except OxidizedError as error:
+            logger.warning("Could not confirm backup request for MeshDB device %s: %s", device.pk, error)
+            messages.error(request, "Could not confirm the backup request.")
+        return redirect

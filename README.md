@@ -393,7 +393,7 @@ A failed inventory request keeps the previous snapshot. The admin flags failed r
 older than four minutes.
 
 Devices, Access Points and Sectors show backup data only for unique management IP matches.
-Users with view or change permission can read saved configurations.
+Users with view or change permission can read saved configurations. Editors can also request a backup.
 
 ### Admin Map
 
