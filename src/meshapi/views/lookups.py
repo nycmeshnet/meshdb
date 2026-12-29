@@ -433,9 +433,17 @@ class DeviceFilter(filters.FilterSet):
 
 
 class DeviceLookupFilter(DeviceFilter):
-    type = filters.ChoiceFilter(choices=DEVICE_TYPE_CHOICES, help_text="Filter by an exact backup platform")
-    exclude_type = filters.ChoiceFilter(
-        field_name="type", choices=DEVICE_TYPE_CHOICES, exclude=True, help_text="Exclude an exact backup platform"
+    type = filters.MultipleChoiceFilter(
+        choices=DEVICE_TYPE_CHOICES,
+        distinct=False,
+        help_text="Match any listed backup platform. Repeat the parameter, e.g. type=routeros&type=airos.",
+    )
+    exclude_type = filters.MultipleChoiceFilter(
+        field_name="type",
+        choices=DEVICE_TYPE_CHOICES,
+        exclude=True,
+        distinct=False,
+        help_text="Exclude these backup platforms. Repeat the parameter, e.g. exclude_type=other&exclude_type=airos.",
     )
     has_type = filters.BooleanFilter(
         field_name="type", method="filter_has_value", help_text="Filter by whether a backup platform is set"
