@@ -362,6 +362,11 @@ Use the authenticated `/api/v1/devices/lookup/` endpoint as an Oxidized HTTP sou
 The example selects active devices with a name, an IP address, and a backup
 platform other than `other`. It uses Oxidized 0.35.0 or later for pagination.
 
+For multiple platforms, repeat the query parameter once per value.
+`?type=routeros&type=airos` matches either platform, while
+`?exclude_type=other&exclude_type=airos` excludes both. Single values still work.
+Each value must be a valid platform. A comma-separated list returns HTTP 400.
+
 ```yaml
 source:
   default: http

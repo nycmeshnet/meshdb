@@ -1766,14 +1766,31 @@ class TestDeviceLookups(TestCase):
         response_objs = json.loads(response.content)["results"]
         self.assertEqual(len(response_objs), 0)
 
+    def test_device_lookup_by_multiple_types(self):
+        self.d1.type = "other"
+        self.d1.save()
+        self.d2.type = "airos"
+        self.d2.save()
+
+        for query, expected in (
+            ("type=other&type=airos", [self.d1, self.d2]),
+            ("exclude_type=other&exclude_type=airos", [self.d3]),
+            ("type=other&type=airos&exclude_type=other", [self.d2]),
+        ):
+            with self.subTest(query=query):
+                response = self.c.get(f"/api/v1/devices/lookup/?{query}")
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertCountEqual(
+                    [device["id"] for device in response.json()["results"]], [str(device.id) for device in expected]
+                )
+
     def test_device_lookup_rejects_unsupported_type(self):
-        response = self.c.get("/api/v1/devices/lookup/?type=station")
-        code = 400
-        self.assertEqual(
-            code,
-            response.status_code,
-            f"status code incorrect. Should be {code}, but got {response.status_code}",
-        )
+        for field in ("type", "exclude_type"):
+            for value in ("station", ["station", "airos"]):
+                with self.subTest(field=field, value=value):
+                    response = self.c.get("/api/v1/devices/lookup/", {field: value})
+                    self.assertEqual(response.status_code, 400, response.content)
+                    self.assertIn(field, response.json())
 
     def test_device_model_name_search(self):
         # Device model lookup is no longer supported
