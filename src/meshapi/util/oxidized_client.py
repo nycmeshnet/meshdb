@@ -74,6 +74,14 @@ class InventoryNode:
     duration: float | None
 
 
+@dataclass(frozen=True)
+class ConfigVersion:
+    oid: str
+    time: datetime
+    author: str
+    message: str
+
+
 def node_identity(data: dict[str, Any]) -> NodeIdentity:
     name = data.get("name")
     group = data.get("group") or ""
@@ -217,8 +225,33 @@ class OxidizedClient:
         if not isinstance(data, dict) or node_identity(data) != identity:
             raise OxidizedNotFound("Oxidized inventory match has changed")
 
-    def config(self, identity: NodeIdentity) -> str:
-        data = self._json(f"/node/fetch/{identity.config_path}.json")
+    def versions(self, identity: NodeIdentity) -> list[ConfigVersion]:
+        data = self._json("/node/version.json", params={"node_full": identity.full_name})
+        if data == ["node not found"]:
+            # Older releases return this when the Git repository has not been created yet.
+            return []
+        if not isinstance(data, list):
+            raise OxidizedError("Invalid Oxidized version list")
+        versions = []
+        for row in data:
+            if not isinstance(row, dict):
+                raise OxidizedError("Invalid Oxidized version")
+            oid = row.get("oid")
+            time = timestamp(row.get("time"))
+            if not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid) or time is None:
+                raise OxidizedError("Invalid Oxidized version ID or time")
+            author = row.get("author")
+            name = author.get("name", "") if isinstance(author, dict) else ""
+            versions.append(ConfigVersion(oid, time, str(name), str(row.get("message", ""))))
+        return sorted(versions, key=lambda version: version.time, reverse=True)
+
+    def config(self, identity: NodeIdentity, oid: str | None = None) -> str:
+        if oid is None:
+            data = self._json(f"/node/fetch/{identity.config_path}.json")
+        else:
+            data = self._json(
+                "/node/version/view.json", params={"node": f"{identity.name}.json", "group": identity.group, "oid": oid}
+            )
         if isinstance(data, list) and all(isinstance(line, str) for line in data):
             config = "".join(data)
             if (
