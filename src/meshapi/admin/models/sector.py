@@ -7,6 +7,7 @@ from meshapi.models import Sector
 from meshapi.widgets import ExternalHyperlinkWidget
 
 from ..ranked_search import RankedSearchMixin
+from .backup import BACKUP_LIST_FILTERS, DeviceBackupAdminMixin
 from .device import UISP_URL, DeviceAdmin, DeviceAdminForm, DeviceLinkInline
 
 
@@ -23,7 +24,7 @@ class SectorAdminForm(DeviceAdminForm):
 
 
 @admin.register(Sector)
-class SectorAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin):
+class SectorAdmin(DeviceBackupAdminMixin, RankedSearchMixin, ImportExportMixin, ExportActionMixin, SimpleHistoryAdmin):
     form = SectorAdminForm
     search_fields = ["name__icontains", "@notes"]
     search_vector = SearchVector("name", weight="A") + SearchVector("notes", weight="D")
@@ -35,6 +36,7 @@ class SectorAdmin(RankedSearchMixin, ImportExportMixin, ExportActionMixin, Simpl
     list_filter = [
         "status",
         "install_date",
+        *BACKUP_LIST_FILTERS,
     ]
     inlines = [DeviceLinkInline]
     fieldsets = DeviceAdmin.fieldsets + [

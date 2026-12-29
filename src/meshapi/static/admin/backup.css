@@ -1,0 +1,16 @@
+.backup-details {
+    display: grid;
+    grid-template-columns: minmax(9em, 190px) 1fr;
+    margin: 0;
+}
+
+.backup-details > * {
+    margin: 0;
+    padding: 10px;
+    border-bottom: 1px solid var(--hairline-color);
+    overflow-wrap: anywhere;
+}
+
+.backup-details img {
+    vertical-align: middle;
+}

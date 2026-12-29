@@ -1,0 +1,3 @@
+{% if date %}
+  <time datetime="{{ date|date:'c' }}">{{ date }} ({{ date|timesince }} ago)</time>
+{% else %}—{% endif %}
